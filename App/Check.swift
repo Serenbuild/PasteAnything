@@ -68,7 +68,8 @@ func selfTest(menu: () -> Void) {
             if i == 0 { sample("panel") }
             p.dismiss()
             // Let AppKit finish deferred window work between bursts of interactions.
-            if i % 10 == 9 { RunLoop.current.run(until:Date(timeIntervalSinceNow:0.012)) }
+            if i % 10 == 9 { RunLoop.current.run(until:Date(timeIntervalSinceNow:0.02)) }
+            if i == 9 || i == 49 { sample("after-\(i+1)-opens") }
         }
     }
     p.query = nil

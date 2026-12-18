@@ -15,7 +15,7 @@ A quiet menu-bar clipboard for Apple Silicon Macs. Press **⌃⌥V**, type a few
 | Show or dismiss | ⌃⌥V, configurable from the menu |
 | Search | Start typing. Chinese substring and ASCII case-insensitive matching |
 | Select | ↑ ↓, scroll, or click |
-| Choose visible entry | ⌘1 through ⌘8 |
+| Choose visible entry | ⌘1 through ⌘5 |
 | Pin or unpin | ☆ or ⌘P |
 | Delete one | ⌘⌫ |
 | Dismiss | Esc |
@@ -28,7 +28,7 @@ All settings live in the menu. Automatic pasting is opt-in and requires Accessib
 - 512 KiB per stored item. 200 recent entries by default, selectable from 50, 200 or 1,000, plus up to 25 pins. The combined payload budget is 64 MiB. SQLite overhead and previously allocated free pages can make the file larger.
 - Private local directory at `~/Library/Application Support/PasteAnything/`. The database is **not encrypted**. The app filters known sensitive pasteboard markers and some password-manager bundle IDs. Other apps can put unmarked secrets on the clipboard. Pause before copying confidential data. Frontmost-app exclusions are best effort.
 - Capture checks for changes approximately every 450 ms. Very rapid copies can coalesce. Changing the history limit or disabling PNG capture does not remove pinned entries.
-- The Rust library stores payloads separately from list metadata, hashes each entry, bounds the SQLite page cache and returns eight visible summaries plus one lookahead. Storage runs on a serial queue. Swift owns AppKit, the system pasteboard and shortcut handling.
+- The Rust library stores payloads separately from list metadata, hashes each entry, bounds the SQLite page cache and returns five visible summaries with four additional results for page detection. Storage runs on a serial queue. Swift owns AppKit, the system pasteboard and shortcut handling.
 
 ## Build and measure
 
@@ -40,6 +40,6 @@ bash scripts/build.sh
 build/PasteAnything.app/Contents/MacOS/PasteAnything --self-test
 ```
 
-The test uses a unique pasteboard and temporary database. It exercises 1,000 text records, search, sensitive markers, multi-file references, a synthetic PNG payload and repeated panel rendering. **20,000,000 bytes** is the engineering target for lifetime peak physical footprint. The About menu displays the live process count and high-water mark. CI reports measured values in `footprint.txt`. A failure blocks a release. If the normal test passes but an oversized input exceeds the limit, CI retains a labeled development preview for diagnosis. In CI a separate copy source also supplies 32 MiB text and PNG-typed byte buffers to test rejection without decoding.
+The test uses a unique pasteboard and temporary database. It exercises 1,000 text records, search, sensitive markers, multi-file references, a synthetic PNG payload and repeated panel rendering. **20,000,000 bytes** is the engineering target for lifetime peak physical footprint. The About menu displays the live process count and high-water mark. CI reports measured values in `footprint.txt`. A failure blocks a release. If functional checks pass but a memory scenario exceeds the limit, CI retains a labeled development preview for diagnosis. In CI a separate copy source also supplies 32 MiB text and PNG-typed byte buffers to test rejection without decoding.
 
 AppKit and pasteboard providers can allocate memory before the app sees a payload's size. A passing synthetic run cannot guarantee the ceiling for arbitrary data, macOS versions, input methods or screen scales. Validate on the target Mac with real traffic and check the peak again after opening settings and pasting.

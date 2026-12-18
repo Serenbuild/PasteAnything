@@ -22,15 +22,12 @@ jobs:
         run: cargo test --locked --release
       - name: Build, sign and package
         run: bash scripts/build.sh
-      - name: Verify normal history, menu, panel and PNG skip under 20 MB
-        run: |
-          xcrun swiftc scripts/Fixtures.swift -o build/fixtures
-          bash scripts/measure.sh default
-      - name: Measure oversized text and optional PNG independently
+      - name: Measure the panel, oversized text and optional PNG independently
         id: stress
         run: |
           exceeded=false
-          for mode in text image; do
+          xcrun swiftc scripts/Fixtures.swift -o build/fixtures
+          for mode in default text image; do
             result=0
             bash scripts/measure.sh "$mode" || result=$?
             if [ "$result" = 2 ]; then

@@ -22,38 +22,38 @@ final class Canvas: NSView {
         NSColor.windowBackgroundColor.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 15, yRadius: 15).fill()
         NSColor.separatorColor.setFill()
-        NSRect(x: 15, y: 50, width: 374, height: 1).fill()
-        NSRect(x: 15, y: 360, width: 374, height: 1).fill()
-        label("⌘", 18, 15, 24, .controlAccentColor, 16, bold: true)
-        label("esc", 363, 18, 30, .secondaryLabelColor, 11)
+        NSRect(x: 15, y: 40, width: 306, height: 1).fill()
+        NSRect(x: 15, y: 207, width: 306, height: 1).fill()
+        label("⌘", 13, 10, 24, .controlAccentColor, 16, bold: true)
+        label("esc", 299, 13, 30, .secondaryLabelColor, 11)
         if panel.rows.isEmpty {
             label(panel.search.stringValue.isEmpty ? tr("复制一段文字，它就会出现在这里","Copy some text to start your history") :
-                    tr("没有找到匹配项","No matches"), 48, 181, 320, .secondaryLabelColor, 14)
+                    tr("没有找到匹配项","No matches"), 27, 113, 289, .secondaryLabelColor, 14)
         }
         for (i,row) in panel.rows.enumerated() {
-            let y = CGFloat(57 + i*37)
+            let y = CGFloat(44 + i*32)
             let selected = i == panel.index
             if selected {
                 NSColor.controlAccentColor.withAlphaComponent(0.14).setFill()
-                NSBezierPath(roundedRect: NSRect(x: 8, y: y, width: 388, height: 36), xRadius: 8, yRadius: 8).fill()
+                NSBezierPath(roundedRect: NSRect(x: 8, y: y, width: 320, height: 31), xRadius: 8, yRadius: 8).fill()
             }
-            label(row.pinned ? "★" : "☆", 18, y+8, 24, row.pinned ? .systemOrange : .secondaryLabelColor, 15)
-            label(row.kind == 1 ? "Aa" : row.kind == 2 ? "↗" : "▧", 44, y+11, 24, .secondaryLabelColor, 11)
-            label(row.title, 70, y+9, 280, .labelColor, 13, bold: selected)
-            label("⌘\(i+1)", 360, y+10, 32, .secondaryLabelColor, 11)
+            label(row.pinned ? "★" : "☆", 14, y+6, 24, row.pinned ? .systemOrange : .secondaryLabelColor, 15)
+            label(row.kind == 1 ? "Aa" : row.kind == 2 ? "↗" : "▧", 37, y+9, 24, .secondaryLabelColor, 11)
+            label(row.title, 61, y+7, 230, .labelColor, 13, bold: selected)
+            label("⌘\(i+1)", 296, y+8, 32, .secondaryLabelColor, 11)
         }
-        label(panel.hint, 18, 371, 295, .secondaryLabelColor, 11)
-        label("‹    \(panel.offset / 8 + 1)    ›", 322, 369, 80, .controlAccentColor, 13, bold: true)
+        label(panel.hint, 14, 215, 255, .secondaryLabelColor, 11)
+        label("‹    \(panel.offset / 5 + 1)    ›", 264, 214, 71, .controlAccentColor, 13, bold: true)
     }
     override func mouseDown(with event: NSEvent) {
         guard let panel else { return }
         let p = convert(event.locationInWindow, from: nil)
-        if p.y > 360 && p.x > 310 { panel.turn(p.x < 354 ? -1 : 1); return }
-        guard p.y >= 57 && p.y < 353 else { return }
-        let i = Int((p.y - 57) / 37)
+        if p.y > 207 && p.x > 255 { panel.turn(p.x < 296 ? -1 : 1); return }
+        guard p.y >= 44 && p.y < 204 else { return }
+        let i = Int((p.y - 44) / 32)
         guard panel.rows.indices.contains(i) else { return }
         panel.index = i
-        if p.x < 42 { panel.modify(1) } else { panel.pick() }
+        if p.x < 36 { panel.modify(1) } else { panel.pick() }
     }
     override func scrollWheel(with event: NSEvent) {
         guard event.momentumPhase.isEmpty, abs(event.scrollingDeltaY) > 0.5 else { return }
@@ -63,8 +63,8 @@ final class Canvas: NSView {
 
 final class Picker: NSPanel, NSTextFieldDelegate {
     override var canBecomeKey: Bool { true }
-    let canvas = Canvas(frame: NSRect(x: 0, y: 0, width: 404, height: 396))
-    let search = NSTextField(frame: NSRect(x: 46, y: 13, width: 306, height: 27))
+    let canvas = Canvas(frame: NSRect(x: 0, y: 0, width: 336, height: 238))
+    let search = NSTextField(frame: NSRect(x: 37, y: 9, width: 252, height: 24))
     var rows: [Clip] = []
     var index = 0
     var offset = 0
@@ -82,12 +82,13 @@ final class Picker: NSPanel, NSTextFieldDelegate {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
+        animationBehavior = .none
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
         contentView = canvas
         canvas.panel = self
         search.placeholderString = tr("搜索剪贴板","Search clipboard")
-        search.font = .systemFont(ofSize: 16)
+        search.font = .systemFont(ofSize: 14)
         search.drawsBackground = false
         search.isBordered = false
         search.focusRingType = .none
@@ -97,7 +98,7 @@ final class Picker: NSPanel, NSTextFieldDelegate {
     }
     func show(_ automatic: Bool) {
         hint = automatic ? tr("↩ 粘贴     ☆ 置顶     ⌘⌫ 删除","↩ Paste     ☆ Pin     ⌘⌫ Delete") :
-            tr("↩ 复制后按 ⌘V 粘贴     ☆ 置顶     ⌘⌫ 删除","↩ Copy, then ⌘V     ☆ Pin     ⌘⌫ Delete")
+            tr("↩ 复制后按 ⌘V 粘贴   ☆ 置顶   ⌘⌫ 删除","↩ Copy, then ⌘V     ☆ Pin     ⌘⌫ Delete")
         let point = NSEvent.mouseLocation
         if let screen = (NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main)?.visibleFrame {
             let x = min(max(point.x-frame.width/2,screen.minX+6),screen.maxX-frame.width-6)
@@ -111,9 +112,9 @@ final class Picker: NSPanel, NSTextFieldDelegate {
     }
     func refresh() { query?(search.stringValue,offset) }
     func displayPage(_ clips:[Clip]) {
-        if clips.isEmpty && offset > 0 { offset -= 8; refresh(); return }
-        rows = Array(clips.prefix(8))
-        more = clips.count > 8
+        if clips.isEmpty && offset > 0 { offset -= 5; refresh(); return }
+        rows = Array(clips.prefix(5))
+        more = clips.count > 5
         index = min(index, max(0, rows.count-1))
         canvas.needsDisplay = true
     }
@@ -145,8 +146,8 @@ final class Picker: NSPanel, NSTextFieldDelegate {
     }
     func turn(_ step:Int) {
         if step > 0 ? !more : offset == 0 { return }
-        offset += step*8
-        index = step > 0 ? 0 : 7
+        offset += step*5
+        index = step > 0 ? 0 : 4
         rows.removeAll()
         more = false
         refresh()

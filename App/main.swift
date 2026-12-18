@@ -68,8 +68,27 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tick?.tolerance = 0.08
     }
     private func updateIcon() {
-        let icon = fault ? "exclamationmark.triangle" : paused ? "pause.circle" : "doc.on.clipboard"
-        status.button?.image = NSImage(systemSymbolName:icon,accessibilityDescription:"PasteAnything")
+        let icon = NSImage(size:NSSize(width:18,height:18))
+        icon.lockFocus()
+        NSColor.black.setStroke()
+        let outline = NSBezierPath(roundedRect:NSRect(x:3,y:1.5,width:12,height:14),xRadius:2.5,yRadius:2.5)
+        outline.lineWidth = 1.5
+        outline.stroke()
+        NSColor.black.setFill()
+        NSBezierPath(roundedRect:NSRect(x:6,y:14,width:6,height:3),xRadius:1,yRadius:1).fill()
+        if fault {
+            NSRect(x:8,y:7,width:2,height:5).fill()
+            NSRect(x:8,y:4,width:2,height:2).fill()
+        } else if paused {
+            for x in [6,10] { NSRect(x:CGFloat(x),y:5,width:2,height:6).fill() }
+        } else {
+            NSRect(x:5.5,y:9,width:7,height:1.5).fill()
+            NSRect(x:5.5,y:5.5,width:5,height:1.5).fill()
+        }
+        icon.unlockFocus()
+        icon.isTemplate = true
+        status.button?.image = icon
+        status.button?.setAccessibilityLabel("PasteAnything")
         status.button?.toolTip = "PasteAnything  " + (keyAvailable ? shortcuts[key] : tr("快捷键冲突","Shortcut in use"))
     }
     private func poll() {
