@@ -70,3 +70,9 @@ int32_t pa_copy_bounded(const char *name, const char *flavor, size_t cap, void *
     if (key) CFRelease(key);
     return status;
 }
+
+#include <malloc/malloc.h>
+// Only ask the allocator to discard idle pages when approaching the footprint budget.
+void pa_trim_if_needed(void) {
+    if (pa_current() > 15000000) malloc_zone_pressure_relief(NULL, 0);
+}

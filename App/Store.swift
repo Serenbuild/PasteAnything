@@ -23,10 +23,12 @@ final class Content {
 
     func load(_ board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Int32 {
         let name = board.name == .general ? "" : board.name.rawValue
-        return pa_copy_bounded(name, type.rawValue, Self.maxSize, Unmanaged.passUnretained(self).toOpaque()) { ptr,_,data,n in
+        let result = pa_copy_bounded(name, type.rawValue, Self.maxSize, Unmanaged.passUnretained(self).toOpaque()) { ptr,_,data,n in
             guard let ptr, let data else { return }
             Unmanaged<Content>.fromOpaque(ptr).takeUnretainedValue().bytes = Data(bytes:data,count:n)
         }
+        if result == -1 { DispatchQueue.main.async { pa_trim_if_needed() } }
+        return result
     }
 
     // Invoke on the main thread. Never request image bytes when PNG is disabled.

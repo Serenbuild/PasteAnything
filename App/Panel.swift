@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 
 let chinese = Locale.preferredLanguages.first?.hasPrefix("zh") == true
 func tr(_ zh: String, _ en: String) -> String { chinese ? zh : en }
@@ -12,12 +13,23 @@ final class Canvas: NSView {
         guard let panel else { return }
         func label(_ text: String, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat,
                    _ color: NSColor, _ size: CGFloat = 13, bold: Bool = false) {
-            let p = NSMutableParagraphStyle()
-            p.lineBreakMode = .byTruncatingTail
-            p.maximumLineHeight = 19
-            (text as NSString).draw(in: NSRect(x: x, y: y, width: width, height: 20), withAttributes: [
-                .font: NSFont.systemFont(ofSize: size, weight: bold ? .semibold : .regular),
-                .foregroundColor: color, .paragraphStyle: p])
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+            let font = NSFont.systemFont(ofSize:size, weight:bold ? .semibold : .regular)
+            let attributes: [NSAttributedString.Key:Any] = [.font:font, .foregroundColor:color]
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string:text,attributes:attributes))
+            let fit: CTLine
+            if CTLineGetTypographicBounds(line,nil,nil,nil) > Double(width) {
+                let end = CTLineCreateWithAttributedString(NSAttributedString(string:"…",attributes:attributes))
+                fit = CTLineCreateTruncatedLine(line,Double(width),.end,end) ?? end
+            } else { fit = line }
+            ctx.saveGState()
+            ctx.clip(to:CGRect(x:x,y:y,width:width,height:20))
+            ctx.textMatrix = .identity
+            ctx.translateBy(x:x,y:y+ceil(font.ascender))
+            ctx.scaleBy(x:1,y:-1)
+            ctx.textPosition = .zero
+            CTLineDraw(fit,ctx)
+            ctx.restoreGState()
         }
         NSColor.windowBackgroundColor.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 15, yRadius: 15).fill()
@@ -75,6 +87,7 @@ final class Picker: NSPanel, NSTextFieldDelegate {
     var edit: ((Int32,Int64)->Void)?
     var closed: (()->Void)?
     private var lastScroll = 0.0
+    private var cleanupScheduled = false
     init() {
         super.init(contentRect: canvas.frame, styleMask: [.borderless,.nonactivatingPanel], backing: .buffered, defer: false)
         level = .popUpMenu
@@ -127,6 +140,13 @@ final class Picker: NSPanel, NSTextFieldDelegate {
         index = 0
         more = false
         closed?()
+        if !cleanupScheduled {
+            cleanupScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                self?.cleanupScheduled = false
+                if self?.isVisible == false { pa_trim_if_needed() }
+            }
+        }
     }
     override func resignKey() {
         super.resignKey()
