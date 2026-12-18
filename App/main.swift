@@ -8,7 +8,7 @@ private let testing = CommandLine.arguments.contains("--self-test")
 private let shortcuts = ["⌃⌥V", "⇧⌘V", "⌃⌘V"]
 private let controller = Controller()
 
-private func hotkey() { controller.toggle() }
+private func hotkey() { if !testing { controller.toggle() } }
 
 final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var status: NSStatusItem!
@@ -32,7 +32,18 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var excluded: [String] { defaults.stringArray(forKey:"excluded") ?? [] }
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        if testing { selfTest(); return }
+        if testing {
+            status = NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
+            menu.delegate = self
+            status.menu = menu
+            keyAvailable = pa_hotkey(Int32(key),hotkey) != 0
+            updateIcon()
+            selfTest {
+                self.menuNeedsUpdate(self.menu)
+                self.menu.update()
+            }
+            return
+        }
         do {
             let dir = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,
                 appropriateFor:nil,create:true).appendingPathComponent("PasteAnything",isDirectory:true)
@@ -103,8 +114,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pending?.cancel()
         let job = DispatchWorkItem { [weak self] in
             guard let self, self.generation == token else { return }
+            self.pending = nil
             self.worker.async {
-                let clips = self.store.list(String(q.prefix(256)),offset)
+                let clips = self.store.list(String(decoding:q.utf8.prefix(1024),as:UTF8.self),offset)
                 DispatchQueue.main.async {
                     if self.generation == token { self.picker?.displayPage(clips) }
                 }

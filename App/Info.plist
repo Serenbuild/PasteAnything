@@ -2,6 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>CFBundleIconFile</key><string>PasteAnything</string>
   <key>CFBundleName</key><string>PasteAnything</string>
   <key>CFBundleIdentifier</key><string>app.serenbuild.PasteAnything</string>
   <key>CFBundleExecutable</key><string>PasteAnything</string>

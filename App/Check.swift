@@ -1,7 +1,7 @@
 import AppKit
 
 // Only called by the signed executable's --self-test mode. Never touches the general pasteboard.
-func selfTest() {
+func selfTest(menu: () -> Void) {
     func sample(_ phase: String) {
         print("\(phase) current=\(pa_current()) peak=\(pa_peak()) bytes")
         fflush(stdout)
@@ -14,6 +14,8 @@ func selfTest() {
     try! FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
     let db = Store(url.appendingPathComponent("check.sqlite").path)!
     sample("startup")
+    for _ in 0..<5 { autoreleasepool { menu() } }
+    sample("menu")
     for i in 0..<1000 {
         autoreleasepool {
             let value = Content()
@@ -54,7 +56,7 @@ func selfTest() {
     sample("clipboard")
     let p = Picker()
     p.query = { q,start in p.displayPage(db.list(q,start)) }
-    for i in 0..<15 {
+    for i in 0..<100 {
         autoreleasepool {
             p.show(false)
             p.displayIfNeeded()
@@ -68,9 +70,24 @@ func selfTest() {
         }
     }
     p.query = nil
-    sample("after-15-opens")
+    sample("after-100-opens")
+    if let name = ProcessInfo.processInfo.environment["PA_TEST_TOKEN"], let token = UUID(uuidString:name) {
+        for suffix in ["image","text"] {
+            autoreleasepool {
+                let external = NSPasteboard(name:.init("PasteAnything.ci." + token.uuidString + suffix))
+                require(external.types?.contains(suffix == "image" ? .png : .string) == true,"fixture type")
+                require(Content.capture(external,png:false) == nil,"oversize rejected")
+                if suffix == "image" {
+                    sample("32MiB-image-default")
+                    require(Content.capture(external,png:true) == nil,"oversize PNG rejected")
+                }
+                external.releaseGlobally()
+            }
+            sample("32MiB-" + suffix)
+        }
+    }
     try? FileManager.default.removeItem(at:url)
     require(pa_current() > 0 && pa_peak() > 0,"footprint measurement")
     print(pa_peak() <= 20_000_000 ? "Within 20 MB for this run" : "OVER 20 MB — development build only")
-    exit(0)
+    exit(pa_peak() <= 20_000_000 ? 0 : 2)
 }

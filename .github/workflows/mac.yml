@@ -25,6 +25,8 @@ jobs:
       - name: Test clipboard and memory on an isolated pasteboard
         run: |
           set -o pipefail
+          export PA_TEST_TOKEN="$(uuidgen)"
+          xcrun swift scripts/Fixtures.swift "$PA_TEST_TOKEN"
           build/PasteAnything.app/Contents/MacOS/PasteAnything --self-test | tee build/footprint.txt
           cat build/footprint.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

@@ -8,6 +8,8 @@ APP=build/PasteAnything.app
 BIN="$APP/Contents/MacOS/PasteAnything"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp App/Info.plist "$APP/Contents/Info.plist"
+xcrun swift scripts/Icon.swift
+iconutil -c icns build/PasteAnything.iconset -o "$APP/Contents/Resources/PasteAnything.icns"
 xcrun clang -Os -c App/System.c -o build/system.o
 xcrun swiftc -swift-version 5 -Osize -whole-module-optimization -import-objc-header App/Core.h App/*.swift \
   build/system.o target/release/libpasteanything.a -framework Carbon -framework AppKit \
