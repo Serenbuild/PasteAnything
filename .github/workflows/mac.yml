@@ -1,0 +1,40 @@
+name: Apple Silicon
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify private Git identity
+        run: |
+          for field in %ae %ce; do
+            test "$(git log -1 --format="$field")" = '240173795+Serenbuild@users.noreply.github.com'
+          done
+      - name: Test storage
+        run: cargo test --locked --release
+      - name: Build, sign and package
+        if: hashFiles('scripts/build.sh') != ''
+        run: bash scripts/build.sh
+      - name: Test clipboard and memory on an isolated pasteboard
+        if: hashFiles('scripts/build.sh') != ''
+        run: |
+          set -o pipefail
+          build/PasteAnything.app/Contents/MacOS/PasteAnything --self-test | tee build/footprint.txt
+          cat build/footprint.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('scripts/build.sh') != ''
+        with:
+          name: PasteAnything-arm64
+          path: |
+            build/*.dmg
+            build/footprint.txt
+          if-no-files-found: error
+          retention-days: 14
