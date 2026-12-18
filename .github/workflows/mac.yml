@@ -22,18 +22,40 @@ jobs:
         run: cargo test --locked --release
       - name: Build, sign and package
         run: bash scripts/build.sh
-      - name: Test clipboard and memory on an isolated pasteboard
+      - name: Verify normal history, menu, panel and PNG skip under 20 MB
         run: |
-          set -o pipefail
-          export PA_TEST_TOKEN="$(uuidgen)"
-          xcrun swift scripts/Fixtures.swift "$PA_TEST_TOKEN"
-          build/PasteAnything.app/Contents/MacOS/PasteAnything --self-test | tee build/footprint.txt
+          xcrun swiftc scripts/Fixtures.swift -o build/fixtures
+          bash scripts/measure.sh default
+      - name: Measure oversized text and optional PNG independently
+        id: stress
+        run: |
+          exceeded=false
+          for mode in text image; do
+            result=0
+            bash scripts/measure.sh "$mode" || result=$?
+            if [ "$result" = 2 ]; then
+              exceeded=true
+              echo "::warning::The $mode stress test exceeded 20 MB. Release blocked."
+            elif [ "$result" != 0 ]; then
+              exit "$result"
+            fi
+          done
+          echo "exceeded=$exceeded" >> "$GITHUB_OUTPUT"
           cat build/footprint.txt >> "$GITHUB_STEP_SUMMARY"
+          if [ "$exceeded" = true ]; then
+            mv build/PasteAnything-0.1.0-arm64.dmg build/PasteAnything-0.1.0-preview-arm64.dmg
+            echo "## Development preview only — 20 MB release gate failed" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: PasteAnything-arm64
+          name: ${{ steps.stress.outputs.exceeded == 'true' && 'PasteAnything-preview-over-budget' || 'PasteAnything-arm64' }}
           path: |
             build/*.dmg
             build/footprint.txt
           if-no-files-found: error
           retention-days: 14
+      - name: Enforce the release ceiling
+        if: steps.stress.outputs.exceeded == 'true'
+        run: |
+          echo "::error::Preview only. Peak physical footprint exceeded 20,000,000 bytes."
+          exit 1

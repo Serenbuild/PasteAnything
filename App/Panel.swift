@@ -106,6 +106,7 @@ final class Picker: NSPanel, NSTextFieldDelegate {
         }
         makeKeyAndOrderFront(nil)
         makeFirstResponder(search)
+        (search.currentEditor() as? NSTextView)?.allowsUndo = false
         refresh()
     }
     func refresh() { query?(search.stringValue,offset) }

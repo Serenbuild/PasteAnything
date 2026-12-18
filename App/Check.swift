@@ -67,24 +67,39 @@ func selfTest(menu: () -> Void) {
             p.displayIfNeeded()
             if i == 0 { sample("panel") }
             p.dismiss()
+            // Let AppKit finish deferred window work between bursts of interactions.
+            if i % 10 == 9 { RunLoop.current.run(until:Date(timeIntervalSinceNow:0.012)) }
         }
     }
     p.query = nil
     sample("after-100-opens")
     if let name = ProcessInfo.processInfo.environment["PA_TEST_TOKEN"], let token = UUID(uuidString:name) {
-        for suffix in ["image","text"] {
+        let scenario = ProcessInfo.processInfo.environment["PA_SCENARIO"] ?? "all"
+        for suffix in ["image","text"] where scenario == "all" || scenario == suffix || (scenario == "default" && suffix == "image") {
             autoreleasepool {
                 let external = NSPasteboard(name:.init("PasteAnything.ci." + token.uuidString + suffix))
                 require(external.types?.contains(suffix == "image" ? .png : .string) == true,"fixture type")
                 require(Content.capture(external,png:false) == nil,"oversize rejected")
                 if suffix == "image" {
                     sample("32MiB-image-default")
-                    require(Content.capture(external,png:true) == nil,"oversize PNG rejected")
+                    if scenario != "default" {
+                        require(Content.capture(external,png:true) == nil,"oversize PNG rejected")
+                    }
                 }
-                require(Content().load(external,type: suffix == "image" ? .png : .string) == -1,"size guard")
+                if scenario != "default" {
+                    require(Content().load(external,type: suffix == "image" ? .png : .string) == -1,"size guard")
+                }
                 external.releaseGlobally()
             }
-            sample("32MiB-" + suffix)
+            sample("32MiB-" + suffix + "-" + scenario)
+            autoreleasepool {
+                let small = NSPasteboard.withUniqueName()
+                small.setString("back to normal",forType:.string)
+                require(Content.capture(small,png:false)?.title == "back to normal","recovery")
+                small.releaseGlobally()
+            }
+            RunLoop.current.run(until:Date(timeIntervalSinceNow:0.15))
+            sample("post-copy-" + scenario)
         }
     }
     try? FileManager.default.removeItem(at:url)

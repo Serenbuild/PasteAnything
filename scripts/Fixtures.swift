@@ -4,6 +4,9 @@ import AppKit
 
 let token = UUID(uuidString: CommandLine.arguments[1])!.uuidString
 for (suffix, type) in [("text", NSPasteboard.PasteboardType.string), ("image", .png)] {
+    let scenario = ProcessInfo.processInfo.environment["PA_SCENARIO"] ?? "all"
+    if scenario == "text" && suffix != "text" { continue }
+    if (scenario == "default" || scenario == "image") && suffix != "image" { continue }
     let board = NSPasteboard(name:.init("PasteAnything.ci." + token + suffix))
     board.clearContents()
     var bytes = Data(repeating:65,count:32*1024*1024)
