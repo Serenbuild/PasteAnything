@@ -42,3 +42,31 @@ int32_t pa_hotkey(int32_t choice, void (*onPress)(void)) {
     handler = onPress;
     return 1;
 }
+
+// Inspect the native flavor before bridging into Swift Data. Only copy accepted bytes.
+// Return -1 for oversize and 0 for an inaccessible or changed pasteboard.
+int32_t pa_copy_bounded(const char *name, const char *flavor, size_t cap, void *context, Payload callback) {
+    CFStringRef key = CFStringCreateWithCString(NULL, name, kCFStringEncodingUTF8);
+    CFStringRef type = CFStringCreateWithCString(NULL, flavor, kCFStringEncodingUTF8);
+    PasteboardRef board = NULL;
+    PasteboardItemID item = NULL;
+    CFDataRef bytes = NULL;
+    int32_t status = 0;
+    if (key && type && PasteboardCreate(name[0] ? key : kPasteboardClipboard, &board) == noErr && board) {
+        PasteboardSynchronize(board);
+        if (PasteboardGetItemIdentifier(board, 1, &item) == noErr &&
+            PasteboardCopyItemFlavorData(board, item, type, &bytes) == noErr && bytes) {
+            CFIndex n = CFDataGetLength(bytes);
+            if (n > (CFIndex)cap) status = -1;
+            else if (n > 0) {
+                callback(context, 0, CFDataGetBytePtr(bytes), n);
+                status = 1;
+            }
+        }
+    }
+    if (bytes) CFRelease(bytes);
+    if (board) CFRelease(board);
+    if (type) CFRelease(type);
+    if (key) CFRelease(key);
+    return status;
+}

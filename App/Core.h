@@ -11,3 +11,4 @@ int32_t pa_edit(void *db, int32_t action, int64_t id);
 uint64_t pa_current(void);
 uint64_t pa_peak(void);
 int32_t pa_hotkey(int32_t choice, void (*onPress)(void));
+int32_t pa_copy_bounded(const char *name, const char *flavor, size_t cap, void *context, Payload callback);

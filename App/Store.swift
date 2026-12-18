@@ -21,6 +21,14 @@ final class Content {
     static let marker = NSPasteboard.PasteboardType("com.serenbuild.pasteanything.restore")
     static let maxSize = 512 * 1024
 
+    func load(_ board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Int32 {
+        let name = board.name == .general ? "" : board.name.rawValue
+        return pa_copy_bounded(name, type.rawValue, Self.maxSize, Unmanaged.passUnretained(self).toOpaque()) { ptr,_,data,n in
+            guard let ptr, let data else { return }
+            Unmanaged<Content>.fromOpaque(ptr).takeUnretainedValue().bytes = Data(bytes:data,count:n)
+        }
+    }
+
     // Invoke on the main thread. Never request image bytes when PNG is disabled.
     static func capture(_ board: NSPasteboard, png: Bool) -> Content? {
         let change = board.changeCount
@@ -40,18 +48,17 @@ final class Content {
             value.bytes = data
             value.title = URL(fileURLWithPath: paths[0]).lastPathComponent + (paths.count > 1 ? "  +\(paths.count - 1)" : "")
         } else if types.contains(.string) {
-            guard let bytes = board.data(forType: .string), bytes.count <= maxSize,
+            guard value.load(board,type:.string) == 1 else { return nil }
+            let bytes = value.bytes
+            guard
                   !bytes.contains(0), String(data: bytes, encoding: .utf8) != nil else { return nil }
             value.kind = 1
-            value.bytes = bytes
             value.title = String(decoding: bytes.prefix(560), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             if value.title.isEmpty { value.title = "…" }
         } else if png && types.contains(.png) {
-            guard let bytes = board.data(forType: .png), bytes.count <= maxSize,
-                  bytes.starts(with: [137,80,78,71,13,10,26,10]) else { return nil }
+            guard value.load(board,type:.png) == 1, value.bytes.starts(with: [137,80,78,71,13,10,26,10]) else { return nil }
             value.kind = 3
-            value.bytes = bytes
-            value.title = "PNG  ·  \((bytes.count+1023)/1024) KB"
+            value.title = "PNG  ·  \((value.bytes.count+1023)/1024) KB"
         } else { return nil }
         guard board.changeCount == change, !value.bytes.isEmpty, value.bytes.count <= maxSize else { return nil }
         return value

@@ -81,6 +81,7 @@ func selfTest(menu: () -> Void) {
                     sample("32MiB-image-default")
                     require(Content.capture(external,png:true) == nil,"oversize PNG rejected")
                 }
+                require(Content().load(external,type: suffix == "image" ? .png : .string) == -1,"size guard")
                 external.releaseGlobally()
             }
             sample("32MiB-" + suffix)
