@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -21,16 +21,13 @@ jobs:
       - name: Test storage
         run: cargo test --locked --release
       - name: Build, sign and package
-        if: hashFiles('scripts/build.sh') != ''
         run: bash scripts/build.sh
       - name: Test clipboard and memory on an isolated pasteboard
-        if: hashFiles('scripts/build.sh') != ''
         run: |
           set -o pipefail
           build/PasteAnything.app/Contents/MacOS/PasteAnything --self-test | tee build/footprint.txt
           cat build/footprint.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        if: hashFiles('scripts/build.sh') != ''
         with:
           name: PasteAnything-arm64
           path: |

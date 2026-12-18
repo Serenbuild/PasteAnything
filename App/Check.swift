@@ -1,0 +1,76 @@
+import AppKit
+
+// Only called by the signed executable's --self-test mode. Never touches the general pasteboard.
+func selfTest() {
+    func sample(_ phase: String) {
+        print("\(phase) current=\(pa_current()) peak=\(pa_peak()) bytes")
+        fflush(stdout)
+    }
+    func require(_ result: Bool, _ label: String) {
+        if !result { print("Failed: \(label)"); exit(1) }
+    }
+    let board = NSPasteboard.withUniqueName()
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try! FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+    let db = Store(url.appendingPathComponent("check.sqlite").path)!
+    sample("startup")
+    for i in 0..<1000 {
+        autoreleasepool {
+            let value = Content()
+            value.kind = 1
+            value.title = "记录 \(i)"
+            value.bytes = Data("Record \(i) 中文".utf8)
+            require(db.save(value,limit:1000),"save")
+        }
+    }
+    sample("1000-text")
+    autoreleasepool {
+        let page = db.list("记录",0)
+        require(page.count == 9,"page")
+        require(db.read(page[0].id)!.restore(board),"restore text")
+        require(board.string(forType:.string) == "Record 999 中文","text contents")
+        require(Content.capture(board,png:false) == nil,"self marker")
+        board.clearContents()
+        board.setString("secret",forType:.string)
+        board.setString("",forType:NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+        require(Content.capture(board,png:true) == nil,"concealed")
+        board.clearContents()
+        board.setString("你好 🌿",forType:.string)
+        require(db.save(Content.capture(board,png:false)!,limit:1000),"unicode")
+        require(db.list("🌿",0).count == 1,"search")
+        board.clearContents()
+        board.writeObjects([url.appendingPathComponent("a b") as NSURL,url.appendingPathComponent("你好") as NSURL])
+        let files = Content.capture(board,png:false)
+        require(files?.kind == 2 && files!.restore(board) && board.pasteboardItems?.count == 2,"file references")
+        board.clearContents()
+        var png = Data([137,80,78,71,13,10,26,10])
+        png.append(Data(repeating:1,count:512*1024-8))
+        board.setData(png,forType:.png)
+        require(Content.capture(board,png:false) == nil,"skip PNG")
+        require(db.save(Content.capture(board,png:true)!,limit:1000),"PNG bytes")
+        require(db.read(db.list("PNG",0)[0].id)!.restore(board) && board.data(forType:.png) == png,"PNG round trip")
+    }
+    board.releaseGlobally()
+    sample("clipboard")
+    let p = Picker()
+    p.query = { q,start in p.displayPage(db.list(q,start)) }
+    for i in 0..<15 {
+        autoreleasepool {
+            p.show(false)
+            p.displayIfNeeded()
+            p.turn(1)
+            p.displayIfNeeded()
+            p.search.stringValue = "中文"
+            p.refresh()
+            p.displayIfNeeded()
+            if i == 0 { sample("panel") }
+            p.dismiss()
+        }
+    }
+    p.query = nil
+    sample("after-15-opens")
+    try? FileManager.default.removeItem(at:url)
+    require(pa_current() > 0 && pa_peak() > 0,"footprint measurement")
+    print(pa_peak() <= 20_000_000 ? "Within 20 MB for this run" : "OVER 20 MB — development build only")
+    exit(0)
+}
