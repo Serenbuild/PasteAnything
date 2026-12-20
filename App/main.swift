@@ -5,7 +5,7 @@ import ServiceManagement
 private let defaults = UserDefaults.standard
 private let app = NSApplication.shared
 private let testing = CommandLine.arguments.contains("--self-test")
-private let shortcuts = ["⌃⌥V", "⇧⌘V", "⌃⌘V"]
+
 private let controller = Controller()
 
 private func hotkey() { if !testing { controller.toggle() } }
@@ -21,22 +21,25 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var busy = false
     private var generation = 0
     private var pending: DispatchWorkItem?
-    private var keyAvailable = false
+    private var recorder: ShortcutPanel?
+    private let binding = ShortcutBinding(defaults) { key in
+        pa_hotkey(key.code,UInt32(key.flags.rawValue),hotkey) != 0
+    }
     private var previous: NSRunningApplication?
     private var paused = false
     private var fault = false
     private var confirmUntil = Date.distantPast
-    private var key: Int { min(2,max(0,defaults.integer(forKey:"key"))) }
     private var limit: Int { [50,200,1000].contains(defaults.integer(forKey:"limit")) ? defaults.integer(forKey:"limit") : 200 }
     private var auto: Bool { defaults.bool(forKey:"auto") && AXIsProcessTrusted() }
     private var excluded: [String] { defaults.stringArray(forKey:"excluded") ?? [] }
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        if CommandLine.arguments.contains("--check-shortcut") { checkShortcut(); return }
         if testing {
             status = NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
             menu.delegate = self
             status.menu = menu
-            keyAvailable = pa_hotkey(Int32(key),hotkey) != 0
+            binding.start()
             updateIcon()
             selfTest {
                 self.menuNeedsUpdate(self.menu)
@@ -59,7 +62,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         status = NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
         menu.delegate = self
         status.menu = menu
-        keyAvailable = pa_hotkey(Int32(key),hotkey) != 0
+        binding.start()
         updateIcon()
         change = NSPasteboard.general.changeCount
         tick = Timer.scheduledTimer(withTimeInterval:0.45,repeats:true) { [weak self] _ in
@@ -89,7 +92,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         icon.isTemplate = true
         status.button?.image = icon
         status.button?.setAccessibilityLabel("PasteAnything")
-        status.button?.toolTip = "PasteAnything  " + (keyAvailable ? shortcuts[key] : tr("快捷键冲突","Shortcut in use"))
+        status.button?.toolTip = "PasteAnything  " + (binding.available ? binding.current.label : tr("快捷键冲突","Shortcut in use"))
     }
     private func poll() {
         guard !paused, !busy else { return }
@@ -111,7 +114,20 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
     }
+    private func recordShortcut(conflict: Bool = false) {
+        picker?.dismiss()
+        let panel = recorder ?? ShortcutPanel()
+        recorder = panel
+        panel.accept = { [weak self] key in
+            guard let self, self.binding.apply(key) else { return false }
+            self.updateIcon()
+            return true
+        }
+        panel.finished = { [weak self] in self?.recorder = nil }
+        panel.show(binding.current, conflict:conflict)
+    }
     func toggle() {
+        if let recorder { recorder.preview(binding.current); return }
         if picker?.isVisible == true { picker?.dismiss(); return }
         poll()
         previous = NSWorkspace.shared.frontmostApplication
@@ -189,11 +205,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        item(menu,tr("打开历史记录","Open History")+"     "+(keyAvailable ? shortcuts[key] : tr("快捷键冲突","Shortcut unavailable")),1)
+        item(menu,tr("打开历史记录","Open History")+"     "+(binding.available ? binding.current.label : tr("快捷键冲突","Shortcut unavailable")),1)
         item(menu,paused ? tr("继续记录","Resume") : tr("暂停记录","Pause"),2)
         menu.addItem(.separator())
         let keys = sub(tr("唤起快捷键","Shortcut"))
-        for (i,k) in shortcuts.enumerated() { item(keys,k,10+i,keyAvailable && key == i) }
+        item(keys,tr("自定义…","Customize…") + "     " + binding.current.label,13)
+        keys.addItem(.separator())
+        for (i,k) in Shortcut.presets.enumerated() {
+            let suffix = i == 0 ? tr("  （默认）","  (Default)") : ""
+            item(keys,k.label + suffix,10+i,binding.available && binding.current == k)
+        }
         let sizes = sub(tr("保留历史","History Limit"))
         for n in [50,200,1000] { item(sizes,tr("最近 \(n) 条","Last \(n) items"),n,limit == n) }
         item(menu,tr("选中后自动粘贴","Paste on Selection"),3,auto)
@@ -214,7 +235,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item(menu,confirmUntil > Date() ? tr("再次点击确认清除","Click Again to Confirm") : tr("清除未置顶记录…","Clear Unpinned History…"),8)
         let stats = sub(tr("关于 PasteAnything","About PasteAnything"))
         let current = Double(pa_current())/1e6, high = Double(pa_peak())/1e6
-        for s in ["PasteAnything  0.1.0",tr("当前内存 ","Current ")+String(format:"%.2f MB",current),
+        for s in ["PasteAnything  0.2.0",tr("当前内存 ","Current ")+String(format:"%.2f MB",current),
                   tr("启动以来峰值 ","Lifetime peak ")+String(format:"%.2f MB",high),
                   tr("本机存储  ·  ⌘P 置顶  ·  ⌘⌫ 删除","Local only  ·  ⌘P Pin  ·  ⌘⌫ Delete")] {
             stats.addItem(withTitle:s,action:nil,keyEquivalent:"")
@@ -246,10 +267,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             else { confirmUntil = Date().addingTimeInterval(10); DispatchQueue.main.async { self.status.button?.performClick(nil) } }
         case 9: app.terminate(nil)
         case 10...12:
-            let i = sender.tag-10
-            if i == key && keyAvailable {return}
-            if pa_hotkey(Int32(i),hotkey) != 0 { defaults.set(i,forKey:"key"); keyAvailable = true; updateIcon() }
-            else { NSSound.beep() }
+            if binding.apply(Shortcut.presets[sender.tag-10]) { updateIcon() }
+            else { DispatchQueue.main.async { self.recordShortcut(conflict:true) } }
+        case 13:
+            DispatchQueue.main.async { self.recordShortcut() }
         case 50,200,1000: defaults.set(sender.tag,forKey:"limit"); edit(4,Int64(sender.tag))
         default: break
         }

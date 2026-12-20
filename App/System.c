@@ -19,25 +19,54 @@ uint64_t pa_peak(void) {
 
 static void (*handler)(void);
 static EventHotKeyRef current;
+static UInt32 currentID;
 static OSStatus pressed(EventHandlerCallRef next, EventRef event, void *data) {
     EventHotKeyID received;
     if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID,
                           NULL, sizeof(received), NULL, &received) != noErr ||
-        received.signature != 0x50414E59) return eventNotHandledErr;
+        received.signature != 0x50414E59 || received.id != currentID) return eventNotHandledErr;
     if (handler) handler();
     return noErr;
 }
 
-int32_t pa_hotkey(int32_t choice, void (*onPress)(void)) {
+int32_t pa_hotkey(uint16_t code, uint32_t modifiers, void (*onPress)(void)) {
     static EventHandlerRef installed;
     static UInt32 serial;
     EventTypeSpec key = { kEventClassKeyboard, kEventHotKeyPressed };
     if (!installed && InstallApplicationEventHandler(pressed, 1, &key, NULL, &installed) != noErr) return 0;
     EventHotKeyID id = {0x50414E59, ++serial};
-    UInt32 flags = choice == 1 ? shiftKey | cmdKey : choice == 2 ? controlKey | cmdKey : controlKey | optionKey;
+    // Match NSEvent.ModifierFlags without importing AppKit into this C bridge.
+    UInt32 flags = 0;
+    if (modifiers & (1u << 17)) flags |= shiftKey;
+    if (modifiers & (1u << 18)) flags |= controlKey;
+    if (modifiers & (1u << 19)) flags |= optionKey;
+    if (modifiers & (1u << 20)) flags |= cmdKey;
+    // macOS can reserve symbolic shortcuts even when registration would succeed.
+    CFArrayRef bindings = NULL;
+    if (CopySymbolicHotKeys(&bindings) == noErr && bindings) {
+        bool conflict = false;
+        for (CFIndex i = 0; i < CFArrayGetCount(bindings); ++i) {
+            CFDictionaryRef binding = CFArrayGetValueAtIndex(bindings, i);
+            if (CFDictionaryGetValue(binding, kHISymbolicHotKeyEnabled) != kCFBooleanTrue) continue;
+            CFNumberRef keyCode = CFDictionaryGetValue(binding, kHISymbolicHotKeyCode);
+            CFNumberRef mask = CFDictionaryGetValue(binding, kHISymbolicHotKeyModifiers);
+            int32_t k, m;
+            if (keyCode && mask && CFNumberGetValue(keyCode, kCFNumberSInt32Type, &k) &&
+                CFNumberGetValue(mask, kCFNumberSInt32Type, &m) && k == code && (UInt32)m == flags) {
+                conflict = true;
+                break;
+            }
+        }
+        CFRelease(bindings);
+        if (conflict) return 0;
+    }
     EventHotKeyRef replacement;
-    if (RegisterEventHotKey(kVK_ANSI_V, flags, id, GetApplicationEventTarget(), 0, &replacement) != noErr) return 0;
-    if (current) UnregisterEventHotKey(current);
+    if (RegisterEventHotKey(code, flags, id, GetApplicationEventTarget(), kEventHotKeyExclusive, &replacement) != noErr) return 0;
+    if (current && UnregisterEventHotKey(current) != noErr) {
+        UnregisterEventHotKey(replacement);
+        return 0;
+    }
+    currentID = id.id;
     current = replacement;
     handler = onPress;
     return 1;

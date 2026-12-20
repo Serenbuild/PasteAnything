@@ -108,3 +108,56 @@ func selfTest(menu: () -> Void) {
     print(pa_peak() <= 20_000_000 ? "Within 20 MB for this run" : "OVER 20 MB — development build only")
     exit(pa_peak() <= 20_000_000 ? 0 : 2)
 }
+
+// Exercise the same recorder window using synthetic local events, without reading the clipboard.
+func checkShortcut() {
+    func check(_ value: Bool, _ step: String) {
+        if !value { print("Failed: " + step); exit(1) }
+    }
+    let suite = "PasteAnything.test." + UUID().uuidString
+    let prefs = UserDefaults(suiteName:suite)!
+    for i in 0...2 {
+        prefs.set(i,forKey:"key")
+        check(Shortcut.read(prefs) == Shortcut.presets[i],"legacy preset")
+    }
+    let binding = ShortcutBinding(prefs) { $0.code != 123 }
+    binding.start()
+    let original = binding.current
+    let panel = ShortcutPanel()
+    panel.accept = { binding.apply($0) }
+    func send(_ code:UInt16,_ flags:NSEvent.ModifierFlags,_ text:String) {
+        let event = NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:flags,
+            timestamp:0,windowNumber:panel.windowNumber,context:nil,characters:text,
+            charactersIgnoringModifiers:text,isARepeat:false,keyCode:code)!
+        panel.sendEvent(event)
+    }
+    panel.show(original)
+    send(11,[],"b")
+    send(36,[],"\r")
+    check(panel.isVisible && binding.current == original,"reject unmodified typing")
+    send(9,.command,"v")
+    send(36,[],"\r")
+    check(panel.isVisible && binding.current == original,"protect paste")
+    send(123,.option,"←")
+    send(36,[],"\r")
+    check(panel.isVisible && binding.current == original && Shortcut.read(prefs) == original,"conflict rollback")
+    send(11,[.control,.shift,.capsLock],"B")
+    send(36,[],"\r")
+    let custom = Shortcut(code:11,flags:[.control,.shift],name:"B")
+    check(!panel.isVisible && binding.current == custom && Shortcut.read(prefs) == custom,"capture and persist")
+    panel.show(binding.current)
+    send(122,.function,"F1")
+    send(53,[],"")
+    check(Shortcut.read(prefs) == custom && !panel.isVisible,"escape")
+    panel.show(binding.current)
+    send(122,.function,"F1")
+    send(36,[],"\r")
+    check(Shortcut.read(prefs).label == "F1","function key")
+    check(binding.apply(Shortcut.presets[0]) && Shortcut.read(prefs).label == "⌃⌥V","reset")
+    prefs.removePersistentDomain(forName:suite)
+    let flags = UInt32(Shortcut.mask.rawValue)
+    check(pa_hotkey(11,flags,{}) != 0,"register native key")
+    check(pa_hotkey(12,flags,{}) != 0,"replace native key")
+    print("Passed shortcut checks: presets, protected keys, conflict, capture, persistence, Esc, F1, reset, native registration")
+    exit(0)
+}

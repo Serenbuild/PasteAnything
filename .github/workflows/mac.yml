@@ -22,6 +22,8 @@ jobs:
         run: cargo test --locked --release
       - name: Build, sign and package
         run: bash scripts/build.sh
+      - name: Check shortcut capture, migration and conflict rollback
+        run: build/PasteAnything.app/Contents/MacOS/PasteAnything --check-shortcut
       - name: Measure the panel, oversized text and optional PNG independently
         id: stress
         run: |
@@ -40,7 +42,7 @@ jobs:
           echo "exceeded=$exceeded" >> "$GITHUB_OUTPUT"
           cat build/footprint.txt >> "$GITHUB_STEP_SUMMARY"
           if [ "$exceeded" = true ]; then
-            mv build/PasteAnything-0.1.0-arm64.dmg build/PasteAnything-0.1.0-preview-arm64.dmg
+            mv build/PasteAnything-0.2.0-arm64.dmg build/PasteAnything-0.2.0-preview-arm64.dmg
             echo "## Development preview only — 20 MB release gate failed" >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/upload-artifact@v4

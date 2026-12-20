@@ -21,5 +21,5 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 ditto "$APP" "$stage/PasteAnything.app"
 ln -s /Applications "$stage/Applications"
-hdiutil create -ov -srcfolder "$stage" -volname PasteAnything -format UDZO build/PasteAnything-0.1.0-arm64.dmg
-hdiutil verify build/PasteAnything-0.1.0-arm64.dmg
+hdiutil create -ov -srcfolder "$stage" -volname PasteAnything -format UDZO build/PasteAnything-0.2.0-arm64.dmg
+hdiutil verify build/PasteAnything-0.2.0-arm64.dmg

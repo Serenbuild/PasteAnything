@@ -20,6 +20,8 @@ A quiet menu-bar clipboard for Apple Silicon Macs. Press **⌃⌥V**, type a few
 | Delete one | ⌘⌫ |
 | Dismiss | Esc |
 
+Choose **Shortcut → Customize…**, press a combination such as **⌃⇧B**, then press Return to save. Esc cancels. Select the default preset to restore ⌃⌥V. Use Control, Option or Command with a key, optionally adding Shift. F1–F20 work alone if the keyboard sends function keys. Cut, copy, paste and quit are reserved. A detected conflict leaves the previous shortcut intact. macOS and other apps may intercept some combinations. Existing presets carry over on upgrade. Recording is local to the shortcut window and requires no Input Monitoring permission.
+
 All settings live in the menu. Automatic pasting is opt-in and requires Accessibility. If the destination changes, the app leaves the selection on the clipboard without sending a key. Pausing skips new copies. Clearing history preserves pins. Lowering the retention limit removes excess unpinned entries immediately.
 
 ## Data and limits
