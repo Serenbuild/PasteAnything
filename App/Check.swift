@@ -156,8 +156,16 @@ func checkShortcut() {
     check(binding.apply(Shortcut.presets[0]) && Shortcut.read(prefs).label == "⌃⌥V","reset")
     prefs.removePersistentDomain(forName:suite)
     let flags = UInt32(Shortcut.mask.rawValue)
-    check(pa_hotkey(11,flags,{}) != 0,"register native key")
-    check(pa_hotkey(12,flags,{}) != 0,"replace native key")
+    // The host may reserve individual combinations. Require two distinct successful
+    // bindings, a rejected duplicate, and re-registration of the released first key.
+    var keys = [UInt16]()
+    for code: UInt16 in [11,45,46,38,37,40,32,34,31,35] {
+        if pa_hotkey(code,flags,{}) != 0 { keys.append(code) }
+        if keys.count == 2 { break }
+    }
+    check(keys.count == 2,"register and replace two available native shortcuts")
+    check(pa_hotkey(keys[1],flags,{}) == 0,"reject duplicate exclusive registration")
+    check(pa_hotkey(keys[0],flags,{}) != 0,"reuse released native shortcut")
     print("Passed shortcut checks: presets, protected keys, conflict, capture, persistence, Esc, F1, reset, native registration")
     exit(0)
 }
