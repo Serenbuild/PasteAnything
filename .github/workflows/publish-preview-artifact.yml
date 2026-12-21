@@ -1,0 +1,38 @@
+name: Publish verified preview artifact
+on:
+  push:
+    branches: ['release-assets/v0.1.0-preview']
+    paths: ['.github/workflows/publish-preview-artifact.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download verified CI output
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh run view 50272565462 --json conclusion,headSha --jq '.conclusion + ":" + .headSha')" = 'success:64c29cc43828e17970eb1f7d6e3ba1a08223b913'
+          gh run download 50272565462 --name PasteAnything-arm64 --dir artifact
+          mkdir release
+          mapfile -d '' files < <(find artifact -type f -iname '*.dmg' -print0)
+          test "${#files[@]}" = 1
+          cp "${files[0]}" release/PasteAnything-0.1.0-preview-arm64.dmg
+          mapfile -d '' reports < <(find artifact -type f -name footprint.txt -print0)
+          test "${#reports[@]}" = 1
+          grep -F 'Within 20 MB for this run' "${reports[0]}"
+          cp "${reports[0]}" release/footprint.txt
+          (cd release && sha256sum *.dmg footprint.txt > SHA256SUMS.txt)
+      - name: Publish preview release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view 'v0.1.0-preview' >/dev/null 2>&1; then echo 'Release already exists; no overwrite'; exit 1; fi
+          if gh api "repos/$GH_REPO/git/ref/tags/v0.1.0-preview" >/dev/null 2>&1; then echo 'Tag already exists; verify manually'; exit 1; fi
+          gh release create 'v0.1.0-preview' --target 64c29cc43828e17970eb1f7d6e3ba1a08223b913 --title 'PasteAnything 0.1.0 Preview (Apple Silicon)' --prerelease --draft --notes 'Last passing Apple Silicon preview, CI run 50272565462. Peak 14.09 MB in the isolated test run (15 panel opens); not a universal memory guarantee. macOS 14+. The later 0.2.0 configurable-shortcut build is not included because its tighter memory release gate has not passed. Development DMG, no Apple notarization claimed.' release/*
+          gh release edit 'v0.1.0-preview' --draft=false
