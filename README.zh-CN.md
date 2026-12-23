@@ -1,8 +1,14 @@
 # PasteAnything
 
+[![Release](https://img.shields.io/github/v/release/Serenbuild/PasteAnything?include_prereleases&style=flat&label=release)](https://github.com/Serenbuild/PasteAnything/releases)
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-30383c?style=flat&logo=apple&logoColor=white)
+![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-arm64-456a76?style=flat)
+![Swift · AppKit](https://img.shields.io/badge/Swift-AppKit-e05a35?style=flat&logo=swift&logoColor=white)
+![Rust · SQLite](https://img.shields.io/badge/Rust-SQLite-327b94?style=flat&logo=rust&logoColor=white)
+
 只在菜单栏留一个剪贴板图标。按 **⌃⌥V**，输入几个字搜索，回车选中，再按 **⌘V** 粘贴。想省掉最后一步，可以在菜单中开启「选中后自动粘贴」，按系统提示授权辅助功能。
 
-[English](README.md) · [Apple Silicon 构建](https://github.com/Serenbuild/PasteAnything/actions/workflows/mac.yml)
+[English](README.md) · **简体中文** · [Apple Silicon 构建](https://github.com/Serenbuild/PasteAnything/actions/workflows/mac.yml)
 
 ### 开始使用
 
