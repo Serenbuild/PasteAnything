@@ -1,6 +1,7 @@
 # PasteAnything
 
 [![Release](https://img.shields.io/github/v/release/Serenbuild/PasteAnything?include_prereleases&style=flat&label=release)](https://github.com/Serenbuild/PasteAnything/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat)](LICENSE)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-30383c?style=flat&logo=apple&logoColor=white)
 ![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-arm64-456a76?style=flat)
 ![Swift · AppKit](https://img.shields.io/badge/Swift-AppKit-e05a35?style=flat&logo=swift&logoColor=white)
