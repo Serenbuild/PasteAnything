@@ -11,6 +11,12 @@ A quiet menu-bar clipboard for Apple Silicon Macs. Press **⌃⌥V**, type a few
 
 **English** · [简体中文](README.zh-CN.md) · [Apple Silicon builds](https://github.com/Serenbuild/PasteAnything/actions/workflows/mac.yml)
 
+<p align="center">
+  <img src="docs/images/home-en.png" width="336" alt="PasteAnything clipboard panel listing five sample entries">
+  <br>
+  <sub>Clipboard panel with sample data</sub>
+</p>
+
 ## First launch
 
 1. On macOS 14 or newer, drag the app from the DMG to Applications and launch it. Development builds are ad-hoc signed and have no Apple notarization.

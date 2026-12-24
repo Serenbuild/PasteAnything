@@ -11,6 +11,12 @@
 
 [English](README.md) · **简体中文** · [Apple Silicon 构建](https://github.com/Serenbuild/PasteAnything/actions/workflows/mac.yml)
 
+<p align="center">
+  <img src="docs/images/home-zh-CN.png" width="336" alt="PasteAnything 剪贴板面板，列出五条示例记录">
+  <br>
+  <sub>剪贴板面板 · 示意数据</sub>
+</p>
+
 ### 开始使用
 
 支持 macOS 14 及以上的 Apple Silicon Mac。将 DMG 里的应用拖入「应用程序」后启动。预览版使用本地签名，尚未经过 Apple 公证。若系统询问剪贴板访问权限，允许后才可记录。
