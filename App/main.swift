@@ -52,6 +52,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let dir = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,
                 appropriateFor:nil,create:true).appendingPathComponent("PasteAnything",isDirectory:true)
             try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+            let info = try dir.resourceValues(forKeys:[.isSymbolicLinkKey,.isDirectoryKey])
+            guard info.isDirectory == true, info.isSymbolicLink != true else { throw CocoaError(.fileWriteNoPermission) }
             try FileManager.default.setAttributes([.posixPermissions:0o700],ofItemAtPath:dir.path)
             store = Store(dir.appendingPathComponent("history.sqlite").path)
         } catch { store = nil }
