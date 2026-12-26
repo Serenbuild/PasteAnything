@@ -1,0 +1,42 @@
+name: Clipboard regression tests
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: cargo test --locked
+  native:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: bash scripts/build.sh
+      - run: build/PasteAnything.app/Contents/MacOS/PasteAnything --check-shortcut
+      - name: Exercise source filters and clipboard scenarios
+        run: |
+          xcrun swiftc scripts/Fixtures.swift -o build/fixtures
+          exceeded=false
+          for mode in default text image; do
+            result=0
+            bash scripts/measure.sh "$mode" || result=$?
+            if [ "$result" = 2 ]; then
+              exceeded=true
+            elif [ "$result" != 0 ]; then
+              exit "$result"
+            fi
+          done
+          cat build/footprint.txt >> "$GITHUB_STEP_SUMMARY"
+          if [ "$exceeded" = true ]; then
+            echo "::error::Peak footprint exceeded 20,000,000 bytes."
+            exit 1
+          fi
