@@ -26,6 +26,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pa_hotkey(key.code,UInt32(key.flags.rawValue),hotkey) != 0
     }
     private var previous: NSRunningApplication?
+    private var lastApp: String?
     private var paused = false
     private var fault = false
     private var confirmUntil = Date.distantPast
@@ -65,6 +66,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         binding.start()
         updateIcon()
         change = NSPasteboard.general.changeCount
+        lastApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(activated(_:)),
+            name: NSWorkspace.didActivateApplicationNotification, object: nil)
         tick = Timer.scheduledTimer(withTimeInterval:0.45,repeats:true) { [weak self] _ in
             autoreleasepool { self?.poll() }
         }
@@ -94,15 +98,33 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         status.button?.setAccessibilityLabel("PasteAnything")
         status.button?.toolTip = "PasteAnything  " + (binding.available ? binding.current.label : tr("快捷键冲突","Shortcut in use"))
     }
+    static func blocked(_ id: String?, exclusions: [String]) -> Bool {
+        guard let id else { return true }
+        return exclusions.contains(id) || ["com.apple.Passwords","com.1password.1password","com.bitwarden.desktop"].contains(id)
+    }
+    private func switchSource(_ next: String?) {
+        if Self.blocked(lastApp, exclusions: excluded) || Self.blocked(next, exclusions: excluded)
+            || defaults.bool(forKey:"strictSwitch") {
+            change = NSPasteboard.general.changeCount
+        }
+        lastApp = next
+    }
+    @objc private func activated(_ notification: Notification) {
+        let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        switchSource(app?.bundleIdentifier)
+    }
     private func poll() {
         guard !paused, !busy else { return }
         let board = NSPasteboard.general
+        let source = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        if source != lastApp { switchSource(source) }
         let now = board.changeCount
         guard now != change else { return }
         change = now
-        if let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-           excluded.contains(id) || ["com.apple.Passwords","com.1password.1password","com.bitwarden.desktop"].contains(id) { return }
-        guard let value = Content.capture(board,png:defaults.bool(forKey:"png")) else { return }
+        guard !Self.blocked(source, exclusions: excluded),
+              let value = Content.capture(board,png:defaults.bool(forKey:"png")),
+              board.changeCount == now,
+              source == NSWorkspace.shared.frontmostApplication?.bundleIdentifier else { return }
         let count = limit
         busy = true
         worker.async {
@@ -161,8 +183,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline:.now() + (q.isEmpty ? 0 : 0.06),execute:job)
     }
     private func edit(_ action: Int32, _ id: Int64) {
+        let count = limit
         worker.async {
-            let ok = self.store.edit(action,id)
+            let ok = self.store.edit(action,id,limit:count)
             DispatchQueue.main.async {
                 if !ok { NSSound.beep() }
                 if self.picker?.isVisible == true { self.picker?.refresh() }
@@ -220,6 +243,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item(menu,tr("选中后自动粘贴","Paste on Selection"),3,auto)
         item(menu,tr("记录小图（仅 PNG ≤ 512 KiB）","Save small PNGs (≤ 512 KiB)"),4,defaults.bool(forKey:"png"))
         item(menu,tr("登录时启动","Launch at Login"),5,SMAppService.mainApp.status == .enabled)
+        item(menu,tr("切换应用时跳过未记录的复制","Skip pending copies on app switch"),14,defaults.bool(forKey:"strictSwitch"))
         let privacy = sub(tr("忽略应用","Excluded Apps"))
         if let front = NSWorkspace.shared.frontmostApplication, let id = front.bundleIdentifier,
            !excluded.contains(id) {
@@ -271,6 +295,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             else { DispatchQueue.main.async { self.recordShortcut(conflict:true) } }
         case 13:
             DispatchQueue.main.async { self.recordShortcut() }
+        case 14:
+            defaults.set(!defaults.bool(forKey:"strictSwitch"),forKey:"strictSwitch")
+            change = NSPasteboard.general.changeCount
         case 50,200,1000: defaults.set(sender.tag,forKey:"limit"); edit(4,Int64(sender.tag))
         default: break
         }

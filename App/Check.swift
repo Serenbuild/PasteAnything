@@ -9,6 +9,9 @@ func selfTest(menu: () -> Void) {
     func require(_ result: Bool, _ label: String) {
         if !result { print("Failed: \(label)"); exit(1) }
     }
+    require(Controller.blocked(nil, exclusions: []), "unknown source")
+    require(Controller.blocked("test.private", exclusions: ["test.private"]), "excluded source")
+    require(!Controller.blocked("test.normal", exclusions: []), "normal source")
     let board = NSPasteboard.withUniqueName()
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try! FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)

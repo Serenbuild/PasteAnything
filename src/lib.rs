@@ -109,7 +109,7 @@ fn page(
     Ok(())
 }
 
-fn edit(db: &mut Connection, action: i32, id: i64) -> Result<bool> {
+fn edit(db: &mut Connection, action: i32, id: i64, limit: i32) -> Result<bool> {
     let tx = db.transaction()?;
     let changed=match action {
         1=>tx.execute("UPDATE clips SET pinned=1-pinned WHERE id=? AND (pinned=1 OR (SELECT count(*) FROM clips WHERE pinned=1)<?)",params![id,MAX_PINS])?>0,
@@ -118,6 +118,11 @@ fn edit(db: &mut Connection, action: i32, id: i64) -> Result<bool> {
         4=>{trim(&tx,id.clamp(1,1000) as i32)?;true},
         _=>false
     };
+    if action == 1 && changed {
+        // Retain the just-unpinned clip at the front of ordinary history.
+        tx.execute("UPDATE clips SET seq=(SELECT max(seq)+1 FROM clips) WHERE id=? AND pinned=0", [id])?;
+        trim(&tx, limit)?;
+    }
     tx.commit()?;
     Ok(changed)
 }
@@ -204,11 +209,11 @@ unsafe extern "C" fn pa_read(db: *mut Connection, id: i64, ctx: *mut c_void, cb:
         .is_ok() as i32
 }
 #[no_mangle]
-unsafe extern "C" fn pa_edit(db: *mut Connection, action: i32, id: i64) -> i32 {
+unsafe extern "C" fn pa_edit(db: *mut Connection, action: i32, id: i64, limit: i32) -> i32 {
     if db.is_null() {
         return 0;
     }
-    edit(&mut *db, action, id).unwrap_or(false) as i32
+    edit(&mut *db, action, id, limit).unwrap_or(false) as i32
 }
 
 #[cfg(test)]
@@ -223,10 +228,23 @@ mod tests {
         assert!(save(db, TEXT, s.as_bytes(), s, n).unwrap())
     }
     #[test]
+    fn unpin_trims_immediately_at_every_limit() {
+        for limit in [50, 200, 1000] {
+            let mut db = open(":memory:").unwrap();
+            add(&mut db, "first", limit);
+            assert!(edit(&mut db, 1, 1, limit).unwrap());
+            for i in 0..limit { add(&mut db, &i.to_string(), limit); }
+            assert!(edit(&mut db, 1, 1, limit).unwrap());
+            let count: i32 = db.query_row("SELECT count(*) FROM clips WHERE pinned=0", [], |r| r.get(0)).unwrap();
+            assert_eq!(count, limit);
+            assert_eq!(list(&db, "", 0)[0].0, 1);
+        }
+    }
+    #[test]
     fn pin_dedup_and_clear() {
         let mut db = open(":memory:").unwrap();
         add(&mut db, "蓝色", 2);
-        edit(&mut db, 1, 1).unwrap();
+        edit(&mut db, 1, 1, 1000).unwrap();
         for s in ["blue", "green", "red", "蓝色", "green"] {
             add(&mut db, s, 2)
         }
@@ -238,9 +256,9 @@ mod tests {
                 (4, 0, "red".into())
             ]
         );
-        edit(&mut db, 3, 0).unwrap();
+        edit(&mut db, 3, 0, 1000).unwrap();
         assert_eq!(list(&db, "", 0).len(), 1);
-        edit(&mut db, 2, 1).unwrap();
+        edit(&mut db, 2, 1, 1000).unwrap();
         assert_eq!(
             db.query_row("SELECT count(*) FROM bodies", [], |r| r.get::<_, i64>(0))
                 .unwrap(),
@@ -265,7 +283,7 @@ mod tests {
         assert!(!save(&mut db, PNG, &vec![9; MAX_BYTES + 1], "", 1).unwrap());
         for i in 1..=26 {
             add(&mut db, &format!("{i}"), 30);
-            assert_eq!(edit(&mut db, 1, i).unwrap(), i <= 25);
+            assert_eq!(edit(&mut db, 1, i, 1000).unwrap(), i <= 25);
         }
         assert!(save(&mut db, FILES, b"26", "26", 2).unwrap());
         assert_eq!(list(&db, "26", 0).len(), 2);

@@ -119,5 +119,5 @@ final class Store {
         }
         return ok != 0 ? result : nil
     }
-    @discardableResult func edit(_ action: Int32, _ id: Int64) -> Bool { pa_edit(db, action, id) != 0 }
+    @discardableResult func edit(_ action: Int32, _ id: Int64, limit: Int) -> Bool { pa_edit(db, action, id, Int32(limit)) != 0 }
 }
