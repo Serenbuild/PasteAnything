@@ -11,7 +11,26 @@ const MAX_BYTES: usize = 512 * 1024;
 const DISK_BUDGET: i64 = 64 * 1024 * 1024;
 const MAX_PINS: i64 = 25;
 
+fn private_file(path: &str) -> std::io::Result<()> {
+    use std::fs::{self, OpenOptions};
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+    match OpenOptions::new().write(true).create_new(true).mode(0o600).open(path) {
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            let meta = fs::symlink_metadata(path)?;
+            if !meta.is_file() || meta.nlink() != 1 {
+                return Err(std::io::ErrorKind::InvalidInput.into());
+            }
+            fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+        }
+        Err(e) => Err(e),
+    }
+}
+
 fn open(path: &str) -> Result<Connection> {
+    if path != ":memory:" {
+        private_file(path).map_err(|_| rusqlite::Error::InvalidPath(path.into()))?;
+    }
     let db = Connection::open(path)?;
     db.execute_batch(
         "
@@ -226,6 +245,21 @@ mod tests {
     }
     fn add(db: &mut Connection, s: &str, n: i32) {
         assert!(save(db, TEXT, s.as_bytes(), s, n).unwrap())
+    }
+    #[test]
+    fn history_is_private_and_linked_paths_are_refused() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let root = std::env::temp_dir().join(format!("paste-test-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let file = root.join("history");
+        std::fs::write(&file, b"").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        drop(open(file.to_str().unwrap()).unwrap());
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+        let link = root.join("alias");
+        symlink(&file, &link).unwrap();
+        assert!(open(link.to_str().unwrap()).is_err());
+        std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn unpin_trims_immediately_at_every_limit() {
